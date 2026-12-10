@@ -39,8 +39,11 @@ docker compose up --build
 | Suite | Tests | Result |
 |-------|-------|--------|
 | Unit (`test:unit`) | 75 | pass |
-| API (`test:api`, in-memory store; PostgreSQL contract skipped) | 25 | pass |
-| Playwright E2E (`test:e2e`) | 3 specs written | not run |
+| API (`test:api`) locally, in-memory store only | 25 | pass |
+| API (`test:api`) in CI with a PostgreSQL service | 29 | pass |
+| Playwright E2E (`test:e2e`) in CI | 3 | pass |
+
+CI evidence: manual run of the `ci` workflow on branch `stage-3-views-versions` (run 48584909011), all four jobs green. Local Playwright still cannot start Chromium (missing system libraries) and local Docker is not running.
 
 ## Endpoints
 | Method and path | Who |
@@ -69,7 +72,7 @@ Legend: [x] done and tested locally, [~] done but not verified in its real envir
 - [x] Generate a schedule with 0 hard violations (demo, 300-exam benchmark)
 - [x] Solver progress over SSE, cancel returns best so far
 - [x] Minimal infeasibility explanation with verified relaxations
-- [~] Drag-and-drop and keyboard move controls with live violated-constraints list (UI built, never opened in a browser)
+- [x] Drag-and-drop, move controls, lock, save, compare and publish flow (Playwright spec passes in CI)
 - [x] Lock exams and re-run the solver on the rest
 - [x] Views by day, room, cohort, instructor; conflict map
 - [x] PDF and iCal export per cohort and per instructor
@@ -82,9 +85,9 @@ Legend: [x] done and tested locally, [~] done but not verified in its real envir
 - [x] Pure incremental constraint evaluation, checked against full re-evaluation
 - [x] Worker-thread solver, deterministic by seed
 - [x] Zero `//` comments in `apps/api/` and `apps/web/` (`lint:comments`)
-- [~] PostgreSQL persistence with immutable versions (written, tests run only with `DATABASE_URL`)
+- [x] PostgreSQL persistence with immutable versions (store contract and trigger tests pass in CI)
 - [~] Docker Compose (written, never started)
-- [~] GitHub Actions CI (see AI_LOG.md for its status)
+- [~] GitHub Actions CI: green when started manually (`workflow_dispatch`); push and pull-request events have not created runs yet, cause unknown
 
 ### Twist
 - [x] Immutable schedule versions and diff
@@ -92,16 +95,16 @@ Legend: [x] done and tested locally, [~] done but not verified in its real envir
 
 ### Definition of Done
 - [ ] Live URL on Render
-- [ ] CI green on GitHub
-- [ ] Playwright E2E passing
+- [x] CI green on GitHub (manual run)
+- [x] Playwright E2E passing (in CI)
 - [ ] Docker Compose verified
-- [ ] PostgreSQL store tests passing
+- [x] PostgreSQL store tests passing (in CI)
 - [ ] Interviews held and feedback recorded in `INTERVIEW.md`
 - [x] `AI_LOG.md` up to date
 
 ## To verify next
-1. `sudo npx playwright install-deps chromium`, then `npm run test:e2e`.
+1. Find out why push and pull-request events do not start CI (workflow dispatch works).
 2. Start Docker Desktop, then `docker compose up --build` and open port 5173.
-3. Run `test:api` with `DATABASE_URL` set (CI does this once Actions runs).
+3. Optional locally: `sudo npx playwright install-deps chromium`, then `npm run test:e2e`.
 4. Deploy with the Render blueprint and fill in the URL above.
 5. Hold the interviews, import the real session, and complete the baseline comparison.
