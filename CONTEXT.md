@@ -34,7 +34,7 @@ Build an exam timetable for one session with zero hard-constraint violations, an
 - Infeasibility: empty-domain explanation per exam, otherwise an exact minimal unsatisfiable core of exams (deletion filter over a forward-checking CSP search, node and 20 s limits) with relaxations that are each re-verified as satisfiable
 - Jobs are kept in memory for one hour; at most 2 run at once
 
-## Stage 3 proposals (implemented per the Stage 3 brief; formal approval pending)
+## Stage 3 decisions (D9-D14 approved, human review 2026-12-10)
 - D9 Storage: `Store` interface with an in-memory implementation (tests, local dev) and PostgreSQL (`DATABASE_URL`); tables `projects`, `schedule_versions`, `instructor_preferences`; versions are immutable (insert only, DB trigger blocks update and delete); `/import` stays stateless
 - D10 Auth: demo users with HMAC-SHA256 signed bearer tokens (8 h), roles admin, planner, instructor, student; no external identity provider; `AUTH_SECRET` env sets the key
 - D11 Exports: hand-written iCalendar and PDF generators, no new dependencies
