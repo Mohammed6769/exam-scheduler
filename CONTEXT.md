@@ -27,6 +27,13 @@ Build an exam timetable for one session with zero hard-constraint violations, an
 | D7 | Import endpoint stays stateless until persistence/versions are wired in | approved (human review, 2026-12-10) |
 | D8 | Default soft weights: cohort gap 5 per missing day (target 2 days), hard exam on day 1 = 10, instructor preference = 3, room near department = 2 | approved (human review, 2026-12-10) |
 
+## Stage 2 solver design (approved in the Stage 2 brief)
+- `worker_threads` Worker per job, stop via a SharedArrayBuffer flag, progress over SSE (`GET /solve/:id/events`), `POST /solve`, `POST /solve/:id/cancel`, `GET /solve/:id`
+- Deterministic by seed: the iteration budget bounds the run, so results repeat exactly unless `timeLimitMs` (default 240 s) cuts a run short
+- Constrained-first greedy construction (smallest domain, then highest student degree) with depth-2 ejection chains when blocked, then tabu min-conflicts repair, then simulated annealing (relocate and swap moves) on `hard * 10000 + soft`
+- Infeasibility: empty-domain explanation per exam, otherwise an exact minimal unsatisfiable core of exams (deletion filter over a forward-checking CSP search, node and 20 s limits) with relaxations that are each re-verified as satisfiable
+- Jobs are kept in memory for one hour; at most 2 run at once
+
 ## Stage 1 modelling assumptions (D4-D8 above approved; the rest pending review)
 - One exam = one room = one slot; a slot must be at least as long as the exam duration
 - Time model: `dayNumber` (calendar day) + `startHour`/`endHour`; student gap is measured in absolute hours, same calendar day always conflicts
