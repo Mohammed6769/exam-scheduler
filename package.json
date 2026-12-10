@@ -1,0 +1,14 @@
+{
+  "name": "p45-exam-scheduler",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev:api": "npm run dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "typecheck": "npm run typecheck -ws",
+    "test:unit": "npm run test:unit -w apps/api",
+    "test:api": "npm run test:api -w apps/api",
+    "test:e2e": "npm run test:e2e -w apps/web",
+    "lint:comments": "! grep -rnE --include=*.ts --include=*.tsx --include=*.css --include=*.html '//' apps/api/src apps/api/test apps/web/src apps/web/e2e apps/web/index.html"
+  }
+}
