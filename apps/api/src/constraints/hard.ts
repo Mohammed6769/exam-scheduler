@@ -56,6 +56,11 @@ export function unaryHard(ctx: Context, course: Course, resolved: Resolved): Fin
   return findings
 }
 
+function retakeNote(edge: ConflictEdge): string {
+  if (edge.retakes.length === 0) return ''
+  return ` (retake: ${edge.retakes.map((link) => `${link.studentId} in ${link.courseId}`).join(', ')})`
+}
+
 export function studentPairHard(ctx: Context, edge: ConflictEdge, mine: Resolved, theirs: Resolved): Finding[] {
   if (!studentSlotsConflict(mine.slot, theirs.slot, ctx.config.minStudentGapHours)) return []
   const sameDay = mine.slot.dayNumber === theirs.slot.dayNumber
@@ -66,7 +71,7 @@ export function studentPairHard(ctx: Context, edge: ConflictEdge, mine: Resolved
       kind: 'studentConflict',
       examIds: [edge.a, edge.b],
       weight: edge.studentIds.length,
-      message: `${edge.studentIds.join(', ')} have ${edge.a} and ${edge.b} ${reason}`
+      message: `${edge.studentIds.join(', ')} have ${edge.a} and ${edge.b} ${reason}${retakeNote(edge)}`
     }
   ]
 }

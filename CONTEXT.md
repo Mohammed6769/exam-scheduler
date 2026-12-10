@@ -34,6 +34,14 @@ Build an exam timetable for one session with zero hard-constraint violations, an
 - Infeasibility: empty-domain explanation per exam, otherwise an exact minimal unsatisfiable core of exams (deletion filter over a forward-checking CSP search, node and 20 s limits) with relaxations that are each re-verified as satisfiable
 - Jobs are kept in memory for one hour; at most 2 run at once
 
+## Stage 3 proposals (implemented per the Stage 3 brief; formal approval pending)
+- D9 Storage: `Store` interface with an in-memory implementation (tests, local dev) and PostgreSQL (`DATABASE_URL`); tables `projects`, `schedule_versions`, `instructor_preferences`; versions are immutable (insert only, DB trigger blocks update and delete); `/import` stays stateless
+- D10 Auth: demo users with HMAC-SHA256 signed bearer tokens (8 h), roles admin, planner, instructor, student; no external identity provider; `AUTH_SECRET` env sets the key
+- D11 Exports: hand-written iCalendar and PDF generators, no new dependencies
+- D12 Public view: one published version per project, served without login, no student data
+- D13 Preferences: an instructor's avoided slots are stored per project and applied as the `instructorPreference` soft term
+- D14 Locking: locked exams are sent with the solve request, fixed in the solver, and stored in the saved version
+
 ## Stage 1 modelling assumptions (D4-D8 above approved; the rest pending review)
 - One exam = one room = one slot; a slot must be at least as long as the exam duration
 - Time model: `dayNumber` (calendar day) + `startHour`/`endHour`; student gap is measured in absolute hours, same calendar day always conflicts

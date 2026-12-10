@@ -5,6 +5,7 @@ import { defaultConfig } from '../../src/constraints/config.js'
 import { buildServer } from '../../src/http/server.js'
 import { createJobManager, type JobEvent } from '../../src/solver/jobs.js'
 import { generateDataset, toPayload } from '../fixtures/generate.js'
+import { bearer } from '../fixtures/http.js'
 import { validPayload } from '../fixtures/payload.js'
 
 type Json = Record<string, unknown>
@@ -15,13 +16,13 @@ describe('solver over http with a worker thread and sse', () => {
   const url = (path: string): string => ['http:', '', `localhost:${port}`, path.slice(1)].join('/')
 
   const post = async (path: string, body?: unknown): Promise<{ status: number; body: Json }> => {
-    const init: RequestInit = body === undefined ? { method: 'POST' } : { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } }
+    const init: RequestInit = body === undefined ? { method: 'POST', headers: bearer('planner') } : { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...bearer('planner') } }
     const response = await fetch(url(path), init)
     return { status: response.status, body: (await response.json()) as Json }
   }
 
   const readEvents = async (id: string, onEvent?: (name: string, data: Json) => void): Promise<{ name: string; data: Json }[]> => {
-    const response = await fetch(url(`/solve/${id}/events`))
+    const response = await fetch(url(`/solve/${id}/events`), { headers: bearer('planner') })
     expect(response.headers.get('content-type')).toBe('text/event-stream')
     const decoder = new TextDecoder()
     const events: { name: string; data: Json }[] = []
@@ -69,7 +70,7 @@ describe('solver over http with a worker thread and sse', () => {
     const result = events[events.length - 1]?.data as Json
     expect(result['feasible']).toBe(true)
     expect(result['seed']).toBe(3)
-    const status = await fetch(url(`/solve/${started.body['jobId'] as string}`))
+    const status = await fetch(url(`/solve/${started.body['jobId'] as string}`), { headers: bearer('planner') })
     expect(((await status.json()) as Json)['status']).toBe('completed')
   })
 
@@ -113,7 +114,7 @@ describe('solver over http with a worker thread and sse', () => {
     expect((await post('/solve', { data: { nope: true } })).status).toBe(422)
     expect((await post('/solve', { data: feasiblePayload(), seed: -1 })).body['issues']).toEqual([{ path: 'seed', message: 'must be a non-negative integer' }])
     expect((await post('/solve/missing/cancel')).status).toBe(404)
-    expect((await fetch(url('/solve/missing/events'))).status).toBe(404)
+    expect((await fetch(url('/solve/missing/events'), { headers: bearer('planner') })).status).toBe(404)
   })
 })
 

@@ -1,4 +1,5 @@
 import type { Finding } from '../constraints/findings.js'
+import type { Placement } from '../constraints/schedule.js'
 import type { InfeasibilityReport } from './explain.js'
 
 export type SolveOptions = {
@@ -8,6 +9,7 @@ export type SolveOptions = {
   readonly progressEvery: number
   readonly initialTemperature: number
   readonly finalTemperature: number
+  readonly locked: Readonly<Record<string, Placement>>
 }
 
 export type SolvePhase = 'construct' | 'repair' | 'anneal' | 'done'
@@ -57,6 +59,7 @@ export function resolveOptions(examCount: number, partial: Partial<SolveOptions>
     timeLimitMs: partial.timeLimitMs ?? 240000,
     progressEvery: partial.progressEvery ?? 2000,
     initialTemperature: partial.initialTemperature ?? 3,
-    finalTemperature: partial.finalTemperature ?? 0.05
+    finalTemperature: partial.finalTemperature ?? 0.05,
+    locked: partial.locked ?? {}
   }
 }

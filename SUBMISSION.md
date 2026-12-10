@@ -6,8 +6,10 @@ URL: _TODO (Render, see `render.yaml`)_
 ## Demo credentials
 | Role | Email | Password |
 |------|-------|----------|
-| Secretariat | _TODO_ | _TODO_ |
-| Prodecan | _TODO_ | _TODO_ |
+| Planner (secretariat, prodecan) | planner@p45.test | planner-demo-1 |
+| Admin | admin@p45.test | admin-demo-1 |
+| Instructor (P1) | instructor@p45.test | instructor-demo-1 |
+| Student (S002, has a retake) | student@p45.test | student-demo-1 |
 
 ## Test instructions
 ```

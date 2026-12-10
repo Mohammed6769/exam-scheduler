@@ -1,12 +1,16 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Placement } from '../constraints/schedule.js'
 import { defaultConfig, type EvaluationConfig } from '../constraints/config.js'
+import type { Dataset } from '../domain/types.js'
 import type { JobManager } from '../solver/jobs.js'
 import type { SolveOptions } from '../solver/types.js'
 import { parseDataset } from './importRoute.js'
-import type { JsonReply } from './server.js'
+import type { Deps, JsonReply } from './types.js'
 
 type SolveRequest = {
   readonly data?: unknown
+  readonly projectId?: unknown
+  readonly locked?: unknown
   readonly seed?: unknown
   readonly maxIterations?: unknown
   readonly timeLimitMs?: unknown
@@ -21,10 +25,34 @@ function positiveInt(value: unknown, name: string, issues: { path: string; messa
   return undefined
 }
 
-export function handleSolveStart(manager: JobManager, payload: unknown): JsonReply {
+export async function handleSolveStart(deps: Deps, payload: unknown): Promise<JsonReply> {
+  const manager = deps.manager
   const request = (typeof payload === 'object' && payload !== null ? payload : {}) as SolveRequest
-  const parsed = parseDataset(request.data)
-  if (!parsed.ok) return { status: 422, body: { error: 'validation_failed', issues: parsed.issues } }
+  let dataset: Dataset
+  const lockedSource: Record<string, Placement> = {}
+  if (typeof request.projectId === 'string') {
+    const project = await deps.store.getProject(request.projectId)
+    if (!project) return { status: 404, body: { error: 'project_not_found' } }
+    const ctx = await deps.contextFor(project)
+    dataset = ctx.dataset
+    const rawLocked = typeof request.locked === 'object' && request.locked !== null ? (request.locked as Record<string, unknown>) : {}
+    const lockIssues: { path: string; message: string }[] = []
+    for (const [examId, value] of Object.entries(rawLocked)) {
+      const row = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+      const slotId = row['slotId']
+      const roomId = row['roomId']
+      if (!ctx.coursesById.has(examId) || typeof slotId !== 'string' || typeof roomId !== 'string' || !ctx.slotsById.has(slotId) || !ctx.roomsById.has(roomId)) {
+        lockIssues.push({ path: `locked.${examId}`, message: 'needs a known exam, slotId and roomId' })
+      } else {
+        lockedSource[examId] = { slotId, roomId }
+      }
+    }
+    if (lockIssues.length > 0) return { status: 422, body: { error: 'validation_failed', issues: lockIssues } }
+  } else {
+    const parsed = parseDataset(request.data)
+    if (!parsed.ok) return { status: 422, body: { error: 'validation_failed', issues: parsed.issues } }
+    dataset = parsed.dataset
+  }
   const issues: { path: string; message: string }[] = []
   const seed = positiveInt(request.seed, 'seed', issues)
   const maxIterations = positiveInt(request.maxIterations, 'maxIterations', issues)
@@ -35,13 +63,14 @@ export function handleSolveStart(manager: JobManager, payload: unknown): JsonRep
   if (issues.length > 0) return { status: 422, body: { error: 'validation_failed', issues } }
 
   const options: Partial<SolveOptions> = {
+    locked: lockedSource,
     ...(seed !== undefined ? { seed } : {}),
     ...(maxIterations !== undefined ? { maxIterations } : {}),
     ...(timeLimitMs !== undefined ? { timeLimitMs } : {}),
     ...(progressEvery !== undefined && progressEvery > 0 ? { progressEvery } : {})
   }
   const config: EvaluationConfig = typeof gap === 'number' ? { ...defaultConfig, minStudentGapHours: gap } : defaultConfig
-  const job = manager.start(parsed.dataset, config, options)
+  const job = manager.start(dataset, config, options)
   if (!job) return { status: 429, body: { error: 'too_many_running_jobs' } }
   return { status: 202, body: { jobId: job.id, status: job.status, seed: options.seed ?? 1 } }
 }

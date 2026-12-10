@@ -18,6 +18,7 @@ services:
     environment:
       PORT: "3000"
       DATABASE_URL: postgres://p45:p45@db:5432/p45
+      AUTH_SECRET: compose-dev-secret
     depends_on:
       db:
         condition: service_healthy

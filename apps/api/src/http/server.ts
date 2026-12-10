@@ -1,18 +1,33 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { handleImport } from './importRoute.js'
+import { verifyToken, type Session } from '../auth/token.js'
+import { buildContext, type Context } from '../domain/context.js'
 import { createJobManager, type JobManager } from '../solver/jobs.js'
-import { handleSolveCancel, handleSolveStart, handleSolveStatus, streamEvents } from './solveRoutes.js'
+import { createMemoryStore } from '../store/memory.js'
+import type { Project, Store } from '../store/types.js'
+import { need } from './guard.js'
+import { routes } from './routes.js'
+import { streamEvents } from './solveRoutes.js'
+import type { Deps, Reply } from './types.js'
+
+export type { JsonReply } from './types.js'
 
 const maxBodyBytes = 5 * 1024 * 1024
+const defaultSecret = 'dev-secret-change-me'
 
-export type JsonReply = {
-  readonly status: number
-  readonly body: unknown
+export type ServerOptions = {
+  readonly store?: Store
+  readonly manager?: JobManager
+  readonly secret?: string
 }
 
-function send(response: ServerResponse, reply: JsonReply): void {
-  response.writeHead(reply.status, { 'content-type': 'application/json' })
-  response.end(JSON.stringify(reply.body))
+function send(response: ServerResponse, reply: Reply): void {
+  if (reply.raw !== undefined) {
+    response.writeHead(reply.status, { 'content-type': reply.contentType ?? 'application/octet-stream', ...reply.headers })
+    response.end(reply.raw)
+    return
+  }
+  response.writeHead(reply.status, { 'content-type': 'application/json', ...reply.headers })
+  response.end(JSON.stringify(reply.body ?? {}))
 }
 
 async function readBody(request: IncomingMessage): Promise<string | null> {
@@ -27,60 +42,92 @@ async function readBody(request: IncomingMessage): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-export function buildServer(manager: JobManager = createJobManager()): Server {
+function sessionFrom(request: IncomingMessage, query: URLSearchParams, secret: string): Session | null {
+  const header = request.headers.authorization
+  const token = header?.startsWith('Bearer ') ? header.slice(7) : query.get('access_token')
+  return token ? verifyToken(token, secret) : null
+}
+
+export function buildServer(options: ServerOptions = {}): Server {
+  const store = options.store ?? createMemoryStore()
+  const manager = options.manager ?? createJobManager()
+  const secret = options.secret ?? process.env['AUTH_SECRET'] ?? defaultSecret
+  const contexts = new Map<string, Context>()
+  const deps: Deps = {
+    store,
+    manager,
+    secret,
+    async contextFor(project: Project) {
+      const preferences = await store.getPreferences(project.id)
+      const key = `${project.id}|${JSON.stringify(preferences)}`
+      const cached = contexts.get(key)
+      if (cached) return cached
+      const dataset = {
+        ...project.dataset,
+        instructors: project.dataset.instructors.map((instructor) => (preferences[instructor.id] ? { ...instructor, avoidSlotIds: [...(preferences[instructor.id] ?? [])] } : instructor))
+      }
+      const built = buildContext(dataset)
+      contexts.set(key, built)
+      return built
+    }
+  }
+
   const server = createServer((request, response) => {
-    void route(manager, request, response)
+    void handle(deps, request, response).catch(() => {
+      if (!response.headersSent) send(response, { status: 500, body: { error: 'internal_error' } })
+      else response.end()
+    })
   })
   server.on('close', () => {
-    void manager.shutdown()
+    void manager.shutdown().then(() => store.close())
   })
   return server
 }
 
-async function readJson(request: IncomingMessage, response: ServerResponse): Promise<{ ok: true; value: unknown } | { ok: false }> {
-  const raw = await readBody(request)
-  if (raw === null) {
-    send(response, { status: 413, body: { error: 'payload_too_large' } })
-    return { ok: false }
-  }
-  try {
-    return { ok: true, value: JSON.parse(raw) }
-  } catch {
-    send(response, { status: 400, body: { error: 'invalid_json' } })
-    return { ok: false }
-  }
-}
+async function handle(deps: Deps, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const [path = '', queryString = ''] = (request.url ?? '').split('?')
+  const query = new URLSearchParams(queryString)
+  const method = request.method ?? 'GET'
+  const session = sessionFrom(request, query, deps.secret)
 
-async function route(manager: JobManager, request: IncomingMessage, response: ServerResponse): Promise<void> {
-  const path = (request.url ?? '').split('?')[0] ?? ''
-  const solveMatch = /^\/solve\/([\w-]+)(\/events|\/cancel)?$/.exec(path)
-  if (request.method === 'POST' && path === '/solve') {
-    const body = await readJson(request, response)
-    if (body.ok) send(response, handleSolveStart(manager, body.value))
-    return
-  }
-  if (solveMatch) {
-    const id = solveMatch[1] as string
-    if (request.method === 'GET' && solveMatch[2] === '/events') {
-      if (!streamEvents(manager, id, request, response)) send(response, { status: 404, body: { error: 'job_not_found' } })
-      return
-    }
-    if (request.method === 'POST' && solveMatch[2] === '/cancel') {
-      send(response, handleSolveCancel(manager, id))
-      return
-    }
-    if (request.method === 'GET' && solveMatch[2] === undefined) {
-      send(response, handleSolveStatus(manager, id))
-      return
-    }
-  }
-  if (request.method === 'GET' && request.url === '/health') {
+  if (method === 'GET' && path === '/health') {
     send(response, { status: 200, body: { status: 'ok' } })
     return
   }
-  if (request.method === 'POST' && request.url === '/import') {
-    const body = await readJson(request, response)
-    if (body.ok) send(response, handleImport(body.value))
+
+  const events = /^\/solve\/([\w-]+)\/events$/.exec(path)
+  if (method === 'GET' && events) {
+    const denied = need({ method, path, query, body: null, session, params: [] }, 'planner', 'admin')
+    if (denied) {
+      send(response, denied)
+      return
+    }
+    if (!streamEvents(deps.manager, events[1] ?? '', request, response)) send(response, { status: 404, body: { error: 'job_not_found' } })
+    return
+  }
+
+  let body: unknown = null
+  if (method === 'POST' || method === 'PUT') {
+    const raw = await readBody(request)
+    if (raw === null) {
+      send(response, { status: 413, body: { error: 'payload_too_large' } })
+      return
+    }
+    if (raw.trim() !== '') {
+      try {
+        body = JSON.parse(raw)
+      } catch {
+        send(response, { status: 400, body: { error: 'invalid_json' } })
+        return
+      }
+    }
+  }
+
+  for (const route of routes) {
+    if (route.method !== method) continue
+    const match = route.pattern.exec(path)
+    if (!match) continue
+    send(response, await route.handler({ method, path, query, body, session, params: match.slice(1) }, deps))
     return
   }
   send(response, { status: 404, body: { error: 'not_found' } })

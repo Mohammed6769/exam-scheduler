@@ -10,6 +10,8 @@ services:
     dockerContext: .
     healthCheckPath: /health
     envVars:
+      - key: AUTH_SECRET
+        generateValue: true
       - key: DATABASE_URL
         fromDatabase:
           name: p45-db

@@ -52,6 +52,8 @@ export function solve(ctx: Context, domains: Domains, options: SolveOptions, hoo
   const started = Date.now()
   const allIds = ctx.dataset.courses.map((course) => course.id).sort()
   const examIds = allIds.filter((id) => (domains.get(id)?.length ?? 0) > 0)
+  const lockedIds = examIds.filter((id) => options.locked[id] !== undefined)
+  const movable = examIds.filter((id) => options.locked[id] === undefined)
   const emptyDomains = allIds.filter((id) => (domains.get(id)?.length ?? 0) === 0)
   const domainOf = (id: string): readonly Placement[] => domains.get(id) ?? []
 
@@ -122,7 +124,9 @@ export function solve(ctx: Context, domains: Domains, options: SolveOptions, hoo
     const nextLocked = new Set(locked).add(examId)
     for (const candidate of scored.slice(0, ejectionBranching)) {
       let working = assign(schedule, examId, candidate.placement)
-      const violators = hardPeers(working, examId, candidate.placement).filter((id) => !nextLocked.has(id))
+      const peers = hardPeers(working, examId, candidate.placement)
+      if (peers.some((id) => options.locked[id] !== undefined)) continue
+      const violators = peers.filter((id) => !nextLocked.has(id))
       if (violators.length === 0 || violators.length > maxViolators) continue
       let succeeded = true
       for (const violator of violators) {
@@ -140,7 +144,8 @@ export function solve(ctx: Context, domains: Domains, options: SolveOptions, hoo
   }
 
   const degree = (id: string): number => (ctx.graph.neighbors.get(id) ?? []).reduce((sum, edge) => sum + edge.studentIds.length, 0)
-  const order = [...examIds].sort((a, b) => domainOf(a).length - domainOf(b).length || degree(b) - degree(a) || (a < b ? -1 : 1))
+  for (const lockedId of lockedIds) state = apply(state, lockedId, options.locked[lockedId] ?? null)
+  const order = [...movable].sort((a, b) => domainOf(a).length - domainOf(b).length || degree(b) - degree(a) || (a < b ? -1 : 1))
 
   for (const examId of order) {
     if (checkStop()) {
@@ -174,13 +179,13 @@ export function solve(ctx: Context, domains: Domains, options: SolveOptions, hoo
   const violatedExams = (): string[] => {
     const ids = new Set<string>()
     for (const finding of evaluateSchedule(ctx, state.schedule).findings) {
-      if (finding.severity === 'hard') for (const id of finding.examIds) ids.add(id)
+      if (finding.severity === 'hard') for (const id of finding.examIds) if (options.locked[id] === undefined) ids.add(id)
     }
     return [...ids].sort()
   }
 
   const repairBudget = Math.floor(options.maxIterations / 3)
-  if (!stopped && state.hard > 0 && examIds.length > 0) {
+  if (!stopped && state.hard > 0 && movable.length > 0) {
     const tabu = new Map<string, number>()
     let violated = violatedExams()
     for (let step = 0; step < repairBudget && state.hard > 0; step += 1) {
@@ -210,7 +215,7 @@ export function solve(ctx: Context, domains: Domains, options: SolveOptions, hoo
 
   const annealBudget = Math.max(0, options.maxIterations - iterations)
   const startIterations = iterations
-  if (!stopped && examIds.length > 0) {
+  if (!stopped && movable.length > 0) {
     for (let step = 0; step < annealBudget; step += 1) {
       if (step % 32 === 0 && checkStop()) break
       if (best.hard === 0 && best.soft === 0) {
@@ -219,11 +224,11 @@ export function solve(ctx: Context, domains: Domains, options: SolveOptions, hoo
       }
       const temperature = options.initialTemperature * Math.pow(options.finalTemperature / options.initialTemperature, step / annealBudget)
       iterations = startIterations + step + 1
-      const examId = examIds[randomInt(random, examIds.length)] as string
+      const examId = movable[randomInt(random, movable.length)] as string
       const current = state.schedule.placements.get(examId)
       const candidateDomain = domainOf(examId)
-      if (random() < 0.2 && examIds.length > 1) {
-        const otherId = examIds[randomInt(random, examIds.length)] as string
+      if (random() < 0.2 && movable.length > 1) {
+        const otherId = movable[randomInt(random, movable.length)] as string
         const other = state.schedule.placements.get(otherId)
         if (otherId === examId || !current || !other) continue
         const allowed = (id: string, target: Placement): boolean => domainOf(id).some((entry) => entry.slotId === target.slotId && entry.roomId === target.roomId)

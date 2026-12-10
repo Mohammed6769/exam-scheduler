@@ -11,7 +11,11 @@ export function runSolver(dataset: Dataset, config: EvaluationConfig, partial: P
   const started = Date.now()
   const ctx = buildContext(dataset, config)
   const options = resolveOptions(dataset.courses.length, partial)
-  const domains = buildDomains(ctx)
+  const baseDomains = buildDomains(ctx)
+  const domains = new Map(baseDomains)
+  for (const [examId, placement] of Object.entries(options.locked)) {
+    if (ctx.coursesById.has(examId)) domains.set(examId, [placement])
+  }
   const run = solve(ctx, domains, options, hooks)
   const evaluation = evaluateSchedule(ctx, run.schedule)
   const cancelled = run.stopReason === 'cancelled'

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { buildServer } from '../../src/http/server.js'
+import { bearer } from '../fixtures/http.js'
 import { validCsv, validPayload } from '../fixtures/payload.js'
 
 type Body = {
@@ -20,7 +21,7 @@ describe('http api', () => {
 
   const call = async (method: string, path: string, body?: string): Promise<Reply> => {
     const url = ['http:', '', `localhost:${port}`, path.slice(1)].join('/')
-    const init: RequestInit = body === undefined ? { method } : { method, body, headers: { 'content-type': 'application/json' } }
+    const init: RequestInit = body === undefined ? { method, headers: bearer('planner') } : { method, body, headers: { 'content-type': 'application/json', ...bearer('planner') } }
     const response = await fetch(url, init)
     return { status: response.status, body: (await response.json()) as Body }
   }
