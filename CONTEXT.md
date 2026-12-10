@@ -22,6 +22,15 @@ Build an exam timetable for one session with zero hard-constraint violations, an
 | D2 | Solver in worker thread, SSE progress, seeded PRNG | approved (project brief) |
 | D3 | Immutable schedule versions + diff | approved (project brief) |
 
+## Stage 1 modelling assumptions (pending review)
+- One exam = one room = one slot; a slot must be at least as long as the exam duration
+- Time model: `dayNumber` (calendar day) + `startHour`/`endHour`; student gap is measured in absolute hours, same calendar day always conflicts
+- Student conflict graph is built per student over all enrollments; edges carry shared students and retake links; hard cost of an edge = number of shared students
+- `retake` is inferred when a student's cohort year differs from the course year and the flag is omitted
+- No new dependencies: CSV parser and validators are hand-written
+- Import is stateless (`POST /import` validates and returns the graph); persistence in PostgreSQL is not decided yet
+- Soft weights default: cohortGap 5 per missing day, hardOnFirstDay 10, instructorPreference 3, roomProximity 2 (building equality)
+
 ## Open questions
 - Exact value of X (student gap in hours)
 - Weights for S1–S3
