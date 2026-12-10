@@ -2,7 +2,7 @@ import { parseCsv } from './csv.js'
 import { validateDataset, type ImportIssue, type ImportResult } from './validate.js'
 
 const integerColumns = new Set(['capacity', 'year', 'semester', 'durationMin', 'studentCount'])
-const booleanColumns = new Set(['isLab', 'requiresLab', 'hard', 'retake'])
+const booleanColumns = new Set(['isLab', 'requiresLab', 'hard', 'retake', 'isRetake'])
 const listColumns = new Set(['equipment', 'unavailableSlotIds', 'avoidSlotIds', 'requiredEquipment', 'cohortIds'])
 const knownFiles = ['slots', 'rooms', 'instructors', 'cohorts', 'courses', 'students', 'enrollments', 'departments'] as const
 

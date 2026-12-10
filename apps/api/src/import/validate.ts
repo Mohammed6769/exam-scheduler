@@ -224,7 +224,7 @@ export function validateDataset(payload: unknown): ImportResult {
   for (const item of rawEnrollments) {
     const studentId = text(item, 'studentId', issues)
     const courseId = text(item, 'courseId', issues)
-    const retake = flag(item, 'retake', issues)
+    const retake = item.row['isRetake'] !== undefined ? flag(item, 'isRetake', issues) : flag(item, 'retake', issues)
     if (studentId === null || courseId === null) continue
     const key = `${studentId}::${courseId}`
     if (pairs.has(key)) {
